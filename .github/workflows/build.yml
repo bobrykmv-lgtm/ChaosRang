@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'ChaosRang.zip'
+      - 'ChaosRang-source.zip'
       - '.github/workflows/build.yml'
 
 jobs:
