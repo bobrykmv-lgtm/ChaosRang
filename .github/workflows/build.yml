@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'ChaosRang-source.zip'
+      - '**.zip'
       - '.github/workflows/build.yml'
 
 jobs:
@@ -23,25 +23,65 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
 
-      - name: Extract source ZIP
+      - name: Find and extract source ZIP
         run: |
-          mkdir plugin-source
-          unzip ChaosRang.zip -d plugin-source
+          echo "Searching for ZIP files..."
+
+          SOURCE_ZIP=$(find . -maxdepth 5 -type f -iname "*.zip" | head -n 1)
+
+          if [ -z "$SOURCE_ZIP" ]; then
+            echo "ERROR: No ZIP file found!"
+            find . -maxdepth 5 -type f
+            exit 1
+          fi
+
+          echo "Found: $SOURCE_ZIP"
+
+          mkdir -p plugin-source
+          unzip "$SOURCE_ZIP" -d plugin-source
+
+      - name: Find Gradle project
+        run: |
+          BUILD_FILE=$(find plugin-source -name build.gradle -o -name build.gradle.kts | head -n 1)
+
+          if [ -z "$BUILD_FILE" ]; then
+            echo "ERROR: build.gradle not found!"
+            find plugin-source -maxdepth 5 -type f
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$BUILD_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Gradle project: $PROJECT_DIR"
 
       - name: Build plugin
-        working-directory: plugin-source
-        run: gradle --no-daemon clean build
+        run: |
+          cd "$PROJECT_DIR"
+          gradle --no-daemon clean build
 
       - name: Prepare artifact
         run: |
-          mkdir artifact
-          find plugin-source -name "*.jar" -not -path "*/.gradle/*" -exec cp {} artifact/ChaosRang.jar \;
+          mkdir -p artifact
+
+          JAR_FILE=$(find "$PROJECT_DIR/build/libs" -maxdepth 1 -type f -name "*.jar" | head -n 1)
+
+          if [ -z "$JAR_FILE" ]; then
+            echo "ERROR: Plugin JAR not found!"
+            exit 1
+          fi
+
+          cp "$JAR_FILE" artifact/ChaosRang.jar
+
           cd artifact
           zip ChaosRang-plugin.zip ChaosRang.jar
 
-      - name: Upload plugin
+      - name: Upload plugin artifact
         uses: actions/upload-artifact@v4
         with:
           name: ChaosRang-plugin
           path: artifact/ChaosRang-plugin.zip
+          if-no-files-found: error
